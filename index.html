@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="mobile-web-app-capable" content="yes">\n<meta name="theme-color" content="#05070c">
-<title>SK Vision for Android</title>
+<meta name="mobile-web-app-capable" content="yes">\n<meta name="theme-color" content="#0b0620">
+<title>Taqi Vision for Android</title>
 <style>
 /* VOICE: playful tech demo, Quest-like calm glass
    IDEA: a mixed-reality headset home screen living in your room
    PICTURE: floating glass screens + real 3D objects over the live camera, ghost hands
    COLOUR and TYPE: near-black glass, white ink, cyan #5ee0ff accent; system UI font
    LAYOUT: full-bleed camera, 3D panels, small HUD chip + menu sheet + tool bars */
-:root{--acc:#5ee0ff;--glass:rgba(18,20,28,.78);--ink:#f4f7ff}
+:root{--acc:#4df3ff;--acc2:#a66bff;--glass:rgba(20,14,40,.8);--ink:#f7f5ff}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#000;color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
 #cam,#env,#gl,#fx,#hands{position:fixed;inset:0;width:100%;height:100%}
@@ -106,6 +106,26 @@ button.sel{border-color:var(--acc);color:var(--acc)}
 #cineBar{top:auto;bottom:8px}
 #cineBar[hidden]{display:none}
 .cine{position:fixed;z-index:9;border:0;background:#000;pointer-events:none}
+/* Taqi Vision theme */
+.panel{border-color:rgba(166,107,255,.45);box-shadow:0 30px 80px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.12)}
+button,.btn{background:rgba(166,107,255,.2);border-color:rgba(166,107,255,.5)}
+button.kgo,.kgo{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#0b0620;border:0}
+#chip{border:1px solid rgba(77,243,255,.4)}
+#start{overflow:auto;background:radial-gradient(90% 55% at 15% 0%,#4b1d8f 0%,transparent 70%),radial-gradient(90% 55% at 100% 100%,#06606e 0%,transparent 70%),#0b0620}
+#start .card{width:100%;max-width:440px;margin:auto;text-align:center;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:30px;padding:26px 20px}
+#start .logo{width:76px;height:76px;margin:0 auto 14px;border-radius:24px;display:grid;place-items:center;font-size:40px;background:linear-gradient(135deg,var(--acc),var(--acc2));box-shadow:0 10px 34px rgba(166,107,255,.6)}
+#start h1{font-size:40px}
+#start h1 span{background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
+#start p{color:#cfc8ee}
+#start .feat{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 16px}
+#start .feat div{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:10px 4px;font-size:13px}
+#start .feat b{display:block;font-size:24px}
+#start ul{text-align:left;font-size:14px;margin-bottom:20px;color:#b9b1dc}
+#go{position:relative;overflow:hidden;min-height:66px;font-size:21px;font-weight:800;letter-spacing:.04em;color:#0b0620;border:2px solid rgba(255,255,255,.55);background:linear-gradient(100deg,var(--acc),var(--acc2),#ff6ec7,var(--acc));background-size:300% 100%;animation:flow 5s linear infinite,glow 2s ease-in-out infinite}
+#go:active{transform:scale(.96)}
+#go:disabled{filter:saturate(.4);animation:none}
+@keyframes flow{to{background-position:300% 0}}
+@keyframes glow{0%,100%{box-shadow:0 0 14px rgba(77,243,255,.45)}50%{box-shadow:0 0 36px rgba(166,107,255,.85)}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
@@ -160,20 +180,22 @@ button.sel{border-color:var(--acc);color:var(--acc)}
   <button id="vrExit" data-act="vr" hidden>Exit VR</button>
   <button id="shotBtn" class="hudb" data-act="snap" style="left:14px">📸</button>
   <button id="sndBtn" class="hudb" data-act="sound" style="left:88px">🔊</button>
-  <div id="shot" hidden><img id="shotImg" alt="SK Vision snapshot"><p>Long-press the picture to save it to Gallery</p>
+  <div id="shot" hidden><img id="shotImg" alt="Taqi Vision snapshot"><p>Long-press the picture to save it to Gallery</p>
     <div class="row" style="justify-content:center"><button id="shareB">Share</button><button data-act="shotClose">Close</button></div></div>
 </div>
 
 <div id="start">
   <div class="card">
-    <h1>SK <span>Vision</span></h1>
+    <div class="logo">🥽</div>
+    <h1>Taqi <span>Vision</span></h1>
     <p>Your Android phone as a mini mixed-reality headset. Camera passthrough, hand tracking, floating screens, 3D objects and games, all in the browser.</p>
+    <div class="feat"><div><b>✋</b>Hand control</div><div><b>🥽</b>VR mode</div><div><b>🎬</b>Video</div></div>
     <ul>
       <li>Open this page in Google Chrome on Android. Allow camera and location; allow motion/sensor access if Chrome asks.</li>
       <li>Hold the phone in one hand, keep your other hand in front of the back camera</li>
       <li>Good light makes hand tracking much better</li>
     </ul>
-    <button id="go">Start</button>
+    <button id="go">▶ START</button>
     <div id="st"></div>
   </div>
 </div>
@@ -669,7 +691,7 @@ const acts = {
   maps: () => { openWeb('https://maps.google.com/maps?q=Coimbatore&output=embed'); front(web); },
   kb: () => front(kb, -.12), wxHere: () => { front(wx); $('#bWx').textContent = 'Hide weather'; },
   worldT: () => setWorld(world === 'room' ? 'space' : 'room'),
-  ext: e => { const w = window.open(e.dataset.u, '_blank'); if (!w) toast('Tap that icon with your finger to open it (it leaves SK Vision)'); },
+  ext: e => { const w = window.open(e.dataset.u, '_blank'); if (!w) toast('Tap that icon with your finger to open it (it leaves Taqi Vision)'); },
   key: e => { kText += e.dataset.k; kShow(); }, bksp: () => { kText = kText.slice(0, -1); kShow(); },
   kClear: () => { kText = ''; kShow(); }, kClose: () => { kb.element.hidden = true; },
   kGo: () => { if (!kText.trim()) return toast('Type something first'); openWeb(kText.trim()); front(web); },
@@ -1033,12 +1055,12 @@ function snapshot(){
   gl.render(glScene, camera); x.drawImage($('#gl'), 0, 0, W, H);
   x.drawImage(fxc, 0, 0, W, H); x.drawImage(hc, 0, 0, W, H);
   x.fillStyle = 'rgba(0,0,0,.45)'; x.fillRect(W - 128, H - 40, 116, 28);
-  x.fillStyle = '#5ee0ff'; x.font = '700 15px -apple-system,system-ui,sans-serif'; x.textAlign = 'center'; x.fillText('SK Vision', W - 70, H - 25);
+  x.fillStyle = '#5ee0ff'; x.font = '700 15px -apple-system,system-ui,sans-serif'; x.textAlign = 'center'; x.fillText('Taqi Vision', W - 70, H - 25);
   const url = c.toDataURL('image/jpeg', .9);
   $('#shotImg').src = url; $('#shot').hidden = false; hideRing(); toggleMenu(false);
   $('#shareB').onclick = async () => {
-    try { const blob = await (await fetch(url)).blob(), f = new File([blob], 'sk-vision.jpg', {type: 'image/jpeg'});
-      if (navigator.canShare && navigator.canShare({files: [f]})) await navigator.share({files: [f], title: 'SK Vision'}); else toast('Long-press the picture to save it');
+    try { const blob = await (await fetch(url)).blob(), f = new File([blob], 'taqi-vision.jpg', {type: 'image/jpeg'});
+      if (navigator.canShare && navigator.canShare({files: [f]})) await navigator.share({files: [f], title: 'Taqi Vision'}); else toast('Long-press the picture to save it');
     } catch {}
   };
 }
