@@ -100,6 +100,9 @@ button.sel{border-color:var(--acc);color:var(--acc)}
 #start ul{margin:0 0 22px;padding-left:20px;color:#c3cce0}
 #go{width:100%;min-height:58px;font-size:19px;background:var(--acc);color:#001018;border:0}
 #st{margin-top:14px;font-size:15px;color:#9fe9ff;min-height:22px}
+#vrC{position:fixed;inset:0;width:100%;height:100%;z-index:8;pointer-events:none}
+#vrC[hidden],#vrExit[hidden]{display:none}
+#vrExit{pointer-events:auto;position:absolute;left:50%;top:8px;transform:translateX(-50%);min-height:44px;font-size:15px}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
@@ -110,6 +113,7 @@ button.sel{border-color:var(--acc);color:var(--acc)}
 <div id="world"></div>
 <canvas id="fx"></canvas>
 <canvas id="hands"></canvas>
+<canvas id="vrC" hidden></canvas>
 
 <div id="hud">
   <div id="chip"><i id="dot"></i><span id="chipT">Starting…</span></div>
@@ -127,6 +131,8 @@ button.sel{border-color:var(--acc);color:var(--acc)}
   <div id="toast"></div>
   <div id="ring" hidden></div>
   <div id="menu" hidden>
+    <h3>VR headset</h3>
+    <div class="row"><button data-act="vr">VR mode on/off</button><button data-act="vrBig">Picture bigger</button><button data-act="vrSmall">Picture smaller</button><button data-act="vrIn">Images closer</button><button data-act="vrOut">Images apart</button><button data-act="vrMore">More curve</button><button data-act="vrLess">Less curve</button></div>
     <h3>Play</h3>
     <div class="row"><button data-act="draw">Air draw</button><button data-act="game">Pop game</button><button data-act="obj">Add 3D object</button><button data-act="stHere">Stocks</button></div>
     <h3>World</h3>
@@ -144,6 +150,8 @@ button.sel{border-color:var(--acc);color:var(--acc)}
     <div class="row"><button data-act="close">Close menu</button></div>
   </div>
   <button id="menuBtn" data-act="menu">Menu</button>
+  <button id="vrBtn" class="hudb" data-act="vr" style="left:162px">🥽</button>
+  <button id="vrExit" data-act="vr" hidden>Exit VR</button>
   <button id="shotBtn" class="hudb" data-act="snap" style="left:14px">📸</button>
   <button id="sndBtn" class="hudb" data-act="sound" style="left:88px">🔊</button>
   <div id="shot" hidden><img id="shotImg" alt="SK Vision snapshot"><p>Long-press the picture to save it to Gallery</p>
@@ -630,6 +638,10 @@ function toggleMenu(v){ menu.hidden = v === undefined ? !menu.hidden : !v; }
 let toastT;
 function toast(t){ const el = $('#toast'); el.textContent = t; el.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => el.style.opacity = 0, 2200); }
 const acts = {
+  vr: () => setVR(!vrOn),
+  vrBig: () => vrSet('zoom', -.08), vrSmall: () => vrSet('zoom', .08),
+  vrIn: () => vrSet('sep', -.02), vrOut: () => vrSet('sep', .02),
+  vrMore: () => vrSet('k', .04), vrLess: () => vrSet('k', -.04),
   menu: () => toggleMenu(), close: () => toggleMenu(false),
   play: () => ytCmd(ytState === 1 ? 'pauseVideo' : 'playVideo'),
   back: () => ytCmd('seekTo', [Math.max(0, ytTime - 10), true]),
@@ -1018,6 +1030,121 @@ function snapshot(){
   };
 }
 
+/* ---------- VR headset mode: one picture per eye, with lens correction ---------- */
+let vrOn = false, vrR = null, vrLast = 0;
+const vrCfg = {zoom: 1.15, sep: 0, k: .22};
+try { Object.assign(vrCfg, JSON.parse(localStorage.getItem('skv-vr') || '{}')); } catch {}
+function vrSet(key, d){
+  const lim = {zoom: [.7, 2], sep: [-.3, .3], k: [0, .6]}[key];
+  vrCfg[key] = THREE.MathUtils.clamp(vrCfg[key] + d, ...lim);
+  try { localStorage.setItem('skv-vr', JSON.stringify(vrCfg)); } catch {}
+}
+const vrMix = document.createElement('canvas'), vrX = vrMix.getContext('2d');
+const vrScene = new THREE.Scene(), vrPlanes = new Map();
+function vrInit(){
+  const r = new THREE.WebGLRenderer({canvas: $('#vrC'), antialias: false});
+  r.setPixelRatio(DPR);
+  const tex = new THREE.CanvasTexture(vrMix);
+  tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {map: {value: tex}, k: {value: 0}, sep: {value: 0}, span: {value: new THREE.Vector2(1, 1)}},
+    vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `uniform sampler2D map; uniform float k, sep; uniform vec2 span; varying vec2 v;
+      void main(){
+        float right = step(0.5, v.x);
+        vec2 p = vec2(fract(v.x * 2.0), v.y) * 2.0 - 1.0;
+        p.x += mix(sep, -sep, right) * 2.0;
+        float r2 = dot(p, p);
+        vec2 s = 0.5 + p * (1.0 + k * r2 + k * 0.5 * r2 * r2) / (1.0 + k * 0.6) * 0.5 * span;
+        if (s.x < 0.0 || s.x > 1.0 || s.y < 0.0 || s.y > 1.0 || abs(v.x - 0.5) < 0.002) gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+        else gl_FragColor = texture2D(map, s);
+      }`
+  });
+  const sc = new THREE.Scene(); sc.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
+  vrR = {r, tex, mat, sc, cam: new THREE.Camera()};
+}
+async function setVR(on){
+  if (on && !vrR){ try { vrInit(); } catch { return toast('VR mode could not start on this phone'); } }
+  vrOn = on; $('#vrC').hidden = !on; $('#vrExit').hidden = !on; toggleMenu(false);
+  if (on){
+    try { await document.documentElement.requestFullscreen(); } catch {}
+    try { await screen.orientation.lock('landscape'); } catch { toast('Turn the phone sideways'); }
+  } else { try { screen.orientation.unlock(); } catch {} }
+}
+/* copies buttons and text of a page element onto a canvas, because floating screens can't be drawn directly */
+function vrPaint(c, root, box){
+  const walk = el => {
+    const st = getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden' || +st.opacity < .05 && el !== root) return;
+    const [x, y, w, h] = box(el); if (!w || !h) { for (const k of el.children) walk(k); return; }
+    const rad = Math.min(parseFloat(st.borderTopLeftRadius) || 0, w / 2, h / 2);
+    c.beginPath(); c.roundRect(x, y, w, h, rad);
+    if (st.backgroundColor !== 'rgba(0, 0, 0, 0)'){ c.fillStyle = st.backgroundColor; c.fill(); }
+    if (parseFloat(st.borderTopWidth)){ c.strokeStyle = st.borderTopColor; c.lineWidth = parseFloat(st.borderTopWidth); c.stroke(); }
+    if (el.tagName === 'CANVAS'){ c.drawImage(el, x, y, w, h); return; }
+    if (el.tagName === 'IFRAME'){
+      c.fillStyle = '#000'; c.fillRect(x, y, w, h); c.fillStyle = '#cdd5ea'; c.font = '600 20px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText('Video / web page is not visible in VR mode', x + w / 2, y + h / 2); return;
+    }
+    const whole = /^(P|H2|H3|BUTTON|A|SPAN|B|INPUT)$/.test(el.tagName) && !el.querySelector('button,div');
+    const text = (whole ? (el.tagName === 'INPUT' ? el.value || el.placeholder : el.textContent) : [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('')).trim();
+    if (text){
+      const fs = parseFloat(st.fontSize) || 16, mid = /^(BUTTON|A)$/.test(el.tagName);
+      c.fillStyle = st.color; c.font = `${st.fontWeight} ${fs}px system-ui,sans-serif`; c.textBaseline = 'middle'; c.textAlign = mid ? 'center' : 'left';
+      const lines = ['']; for (const word of text.split(/\s+/)){ const t = (lines[lines.length - 1] + ' ' + word).trim(); if (c.measureText(t).width > w + 2 && lines[lines.length - 1]) lines.push(word); else lines[lines.length - 1] = t; }
+      lines.forEach((l, i) => c.fillText(l, mid ? x + w / 2 : x + (parseFloat(st.paddingLeft) || 0), y + h / 2 + (i - (lines.length - 1) / 2) * fs * 1.25));
+    }
+    if (!whole) for (const k of el.children) walk(k);
+  };
+  walk(root);
+}
+function vrPanels(now){
+  const redraw = now - vrLast > 120; if (redraw) vrLast = now;
+  for (const o of panels){
+    const el = o.element; let m = vrPlanes.get(o);
+    const w = el.offsetWidth, h = el.offsetHeight;
+    if (el.hidden || !w || !h){ if (m) m.visible = false; continue; }
+    if (!m || m.userData.w !== w || m.userData.h !== h){
+      if (m){ vrScene.remove(m); m.material.map.dispose(); m.material.dispose(); m.geometry.dispose(); }
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+      m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({map: t, transparent: true, depthTest: false}));
+      m.userData = {w, h, cv, fresh: true}; vrScene.add(m); vrPlanes.set(o, m);
+    }
+    m.visible = true; m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.renderOrder = -o.position.length();
+    if (redraw || m.userData.fresh){
+      const c = m.userData.cv.getContext('2d'); c.clearRect(0, 0, w, h);
+      vrPaint(c, el, n => { let x = 0, y = 0; for (let p = n; p && p !== el; p = p.offsetParent){ x += p.offsetLeft; y += p.offsetTop; } return [x, y, n.offsetWidth, n.offsetHeight]; });
+      m.material.map.needsUpdate = true; m.userData.fresh = false;
+    }
+  }
+}
+function vrFrame(now){
+  if (!vrOn) return;
+  if (vrMix.width !== W || vrMix.height !== H){ vrMix.width = W; vrMix.height = H; vrR.tex.dispose(); }
+  const x = vrX;
+  x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+  if (world === 'room' && cam.videoWidth){ const vw = cam.videoWidth, vh = cam.videoHeight, s = Math.max(W / vw, H / vh); x.drawImage(cam, (W - vw * s) / 2, (H - vh * s) / 2, vw * s, vh * s); }
+  else x.drawImage(env, 0, 0, W, H);
+  vrPanels(now);
+  gl.render(vrScene, camera); x.drawImage($('#gl'), 0, 0, W, H);
+  gl.render(glScene, camera); x.drawImage($('#gl'), 0, 0, W, H);
+  x.drawImage(fxc, 0, 0, W, H); x.drawImage(hc, 0, 0, W, H);
+  for (const el of document.querySelectorAll('#ring,#menu,.tbar,#toast,#vrExit')){
+    if (el.hidden) continue;
+    x.save();
+    if (el.id === 'menu'){ const r = el.getBoundingClientRect(); x.beginPath(); x.rect(r.left, r.top, r.width, r.height); x.clip(); }
+    vrPaint(x, el, n => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; });
+    x.restore();
+  }
+  const size = vrR.r.getSize(new THREE.Vector2());
+  if (size.x !== W || size.y !== H) vrR.r.setSize(W, H, false);
+  const u = vrR.mat.uniforms;
+  u.k.value = vrCfg.k; u.sep.value = vrCfg.sep;
+  u.span.value.set((W / 2) / W * vrCfg.zoom, vrCfg.zoom);
+  vrR.tex.needsUpdate = true; vrR.r.render(vrR.sc, vrR.cam);
+}
+
 /* ---------- main loop ---------- */
 let prev = performance.now();
 function loop(now){
@@ -1029,6 +1156,7 @@ function loop(now){
   if (world === 'space') drawEnv();
   drawFx(dt);
   gl.render(glScene, camera); if (!flatO) css.render(scene, camera);
+  vrFrame(now);
   if (now - fpsT > 1000){
     fps = frames; frames = 0; fpsT = now;
     $('#dot').classList.toggle('ok', tips.length > 0);
