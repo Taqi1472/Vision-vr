@@ -103,6 +103,9 @@ button.sel{border-color:var(--acc);color:var(--acc)}
 #vrC{position:fixed;inset:0;width:100%;height:100%;z-index:8;pointer-events:none}
 #vrC[hidden],#vrExit[hidden]{display:none}
 #vrExit{pointer-events:auto;position:absolute;left:50%;top:8px;transform:translateX(-50%);min-height:44px;font-size:15px}
+#cineBar{top:auto;bottom:8px}
+#cineBar[hidden]{display:none}
+.cine{position:fixed;z-index:9;border:0;background:#000;pointer-events:none}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
@@ -125,6 +128,9 @@ button.sel{border-color:var(--acc);color:var(--acc)}
     <button data-act="penMode" id="penB">✎ Free</button><button data-act="undo">Undo</button><button data-act="clearDraw">Clear</button><button data-act="exitMode">Done</button>
   </div>
   <div class="tbar" id="flatBar" hidden><span style="align-self:center;padding:0 8px;font-weight:600">Touch mode: tap inside the player with your finger</span><button data-act="flatOff" class="kgo">Done</button></div>
+  <div class="tbar" id="cineBar" hidden>
+    <button data-act="cineOpen">🎬 Video</button><button data-act="cineBack">−10s</button><button data-act="cinePlay">Play/Pause</button><button data-act="cineFwd">+10s</button><button data-act="cineSound">Sound</button><button data-act="cineClose">Close video</button>
+  </div>
   <div class="tbar" id="gameBar" hidden>
     <span id="score">0 · 60s</span><button data-act="exitMode">Quit game</button>
   </div>
@@ -145,8 +151,8 @@ button.sel{border-color:var(--acc);color:var(--acc)}
     <div class="row"><button data-act="recenter">Bring all here</button><button data-act="wx" id="bWx">Hide weather</button><button data-act="clearObj">Remove 3D objects</button><button data-act="skel">Hide hands</button><button data-act="swapLR">Swap left/right</button><button data-act="resetLayout">Reset layout</button><button data-act="beep">Sound test</button></div>
     <h3>Drawings</h3>
     <div class="row"><button data-act="clearDraw">Clear drawings</button><button data-act="keepDraw" id="bKeep">Keep drawings: Off</button></div>
-    <h3>Play a YouTube link</h3>
-    <div class="row"><input id="url" placeholder="Paste a YouTube link" inputmode="url" autocomplete="off"><button data-act="load">Play</button></div>
+    <h3>Play a YouTube or Facebook video link</h3>
+    <div class="row"><input id="url" placeholder="Paste a YouTube or Facebook link" inputmode="url" autocomplete="off"><button data-act="load">Play</button></div>
     <div class="row"><button data-act="close">Close menu</button></div>
   </div>
   <button id="menuBtn" data-act="menu">Menu</button>
@@ -690,7 +696,14 @@ const acts = {
   recenter: () => { layout(); objects.forEach((o, i) => o.position.copy(flatFwd().applyAxisAngle(UP, (i - (objects.length - 1) / 2) * .35)).multiplyScalar(900)); toast('Moved everything in front of you'); },
   skel: e => { showSkel = !showSkel; e.textContent = showSkel ? 'Hide hands' : 'Show hands'; },
   wx: e => { wx.element.hidden = !wx.element.hidden; e.textContent = wx.element.hidden ? 'Show weather' : 'Hide weather'; },
-  load: () => { const id = parseId($('#url').value); if (!id) return toast('That does not look like a YouTube link'); loadYT(id); toggleMenu(false); toast('Loaded. Pinch Play, then tap Unmute on the video once for sound'); },
+  cineOpen: () => cineOpen(), cineClose: () => cineClose(),
+  cinePlay: () => { cine.paused = !cine.paused; cineCmd(cine.paused ? 'pauseVideo' : 'playVideo'); },
+  cineBack: () => cineSeek(-10), cineFwd: () => cineSeek(10),
+  cineSound: () => { cine.muted = !cine.muted; cineCmd(cine.muted ? 'mute' : 'unMute', [], true); },
+  load: () => { const v = $('#url').value.trim();
+    if (/(facebook\.com|fb\.watch)\//i.test(v)){ fbUrl = /^https?:/i.test(v) ? v : 'https://' + v; toggleMenu(false); ytCmd('pauseVideo');
+      if (vrOn) cineOpen(); else { q(web, '.wf').src = fbSrc(false); q(web, '.wOpen').href = fbUrl; front(web); } return; }
+    const id = parseId(v); if (!id) return toast('Paste a YouTube or Facebook video link'); fbUrl = ''; cineClose(); loadYT(id); toggleMenu(false); toast('Loaded. Pinch Play, then tap Unmute on the video once for sound'); },
   draw: () => { setMode('draw'); toast('Pinch and move to draw. Hand closer = nearer'); },
   game: () => startGame(),
   obj: () => { addObject(); toggleMenu(false); },
@@ -1039,6 +1052,39 @@ function vrSet(key, d){
   vrCfg[key] = THREE.MathUtils.clamp(vrCfg[key] + d, ...lim);
   try { localStorage.setItem('skv-vr', JSON.stringify(vrCfg)); } catch {}
 }
+/* video in VR: web players can't be drawn onto a canvas, so put one real player in front of each eye */
+let fbUrl = '';
+const cine = {f: [], paused: false, muted: false, t: 0};
+const fbSrc = mute => 'https://www.facebook.com/plugins/video.php?href=' + encodeURIComponent(fbUrl) + '&show_text=false&autoplay=true&mute=' + (mute ? 1 : 0);
+function cineCmd(func, args = [], leftOnly){
+  cine.f.forEach((f, i) => { if (!(leftOnly && i) && f.contentWindow) f.contentWindow.postMessage(JSON.stringify({event: 'command', func, args}), '*'); });
+}
+function cineSeek(d){ cine.t = Math.max(0, cine.t + d); cineCmd('seekTo', [cine.t, true]); }
+function cineOpen(){
+  cineClose();
+  if (!fbUrl && !ytId) return toast('Paste a video link in the menu first');
+  ytCmd('pauseVideo'); cine.paused = false; cine.muted = false; cine.t = fbUrl ? 0 : Math.floor(ytTime || 0);
+  cine.f = [0, 1].map(i => {
+    const f = document.createElement('iframe'); f.className = 'cine'; f.allow = 'autoplay; encrypted-media';
+    if (!fbUrl) f.referrerPolicy = 'strict-origin-when-cross-origin';
+    f.src = fbUrl ? fbSrc(i === 1) : `https://www.youtube.com/embed/${ytId}?enablejsapi=1&playsinline=1&rel=0&controls=0&autoplay=1&mute=1&start=${cine.t}&origin=${encodeURIComponent(location.origin)}`;
+    f.onload = () => { f.contentWindow.postMessage(JSON.stringify({event: 'listening', id: i + 2, channel: 'widget'}), '*'); if (!i && !fbUrl) setTimeout(() => cineCmd('unMute', [], true), 1500); };
+    document.body.appendChild(f); return f;
+  });
+}
+function cineClose(){ cine.f.forEach(f => f.remove()); cine.f = []; }
+addEventListener('message', e => {
+  if (!cine.f[0] || e.source !== cine.f[0].contentWindow || !/youtube/.test(e.origin)) return;
+  try { const t = JSON.parse(e.data).info.currentTime; if (t !== undefined) cine.t = t; } catch {}
+});
+function cineLayout(){
+  if (!cine.f.length) return;
+  const w = Math.min(W * .4, (H - 130) * 16 / 9), h = w * 9 / 16, hide = !menu.hidden || ringOn;
+  cine.f.forEach((f, i) => {
+    const mid = W * (i ? .75 : .25) + (i ? 1 : -1) * vrCfg.sep * W / 2;
+    Object.assign(f.style, {left: mid - w / 2 + 'px', top: (H - h) / 2 - 20 + 'px', width: w + 'px', height: h + 'px', visibility: hide ? 'hidden' : 'visible'});
+  });
+}
 const vrMix = document.createElement('canvas'), vrX = vrMix.getContext('2d');
 const vrScene = new THREE.Scene(), vrPlanes = new Map();
 function vrInit(){
@@ -1065,7 +1111,7 @@ function vrInit(){
 }
 async function setVR(on){
   if (on && !vrR){ try { vrInit(); } catch { return toast('VR mode could not start on this phone'); } }
-  vrOn = on; $('#vrC').hidden = !on; $('#vrExit').hidden = !on; toggleMenu(false);
+  vrOn = on; $('#cineBar').hidden = !on; if (!on) cineClose(); $('#vrC').hidden = !on; $('#vrExit').hidden = !on; toggleMenu(false);
   if (on){
     try { await document.documentElement.requestFullscreen(); } catch {}
     try { await screen.orientation.lock('landscape'); } catch { toast('Turn the phone sideways'); }
@@ -1084,7 +1130,7 @@ function vrPaint(c, root, box){
     if (el.tagName === 'CANVAS'){ c.drawImage(el, x, y, w, h); return; }
     if (el.tagName === 'IFRAME'){
       c.fillStyle = '#000'; c.fillRect(x, y, w, h); c.fillStyle = '#cdd5ea'; c.font = '600 20px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText('Video / web page is not visible in VR mode', x + w / 2, y + h / 2); return;
+      c.fillText('Use 🎬 Video below', x + w / 2, y + h / 2); return;
     }
     const whole = /^(P|H2|H3|BUTTON|A|SPAN|B|INPUT)$/.test(el.tagName) && !el.querySelector('button,div');
     const text = (whole ? (el.tagName === 'INPUT' ? el.value || el.placeholder : el.textContent) : [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('')).trim();
@@ -1121,6 +1167,7 @@ function vrPanels(now){
 }
 function vrFrame(now){
   if (!vrOn) return;
+  cineLayout();
   if (vrMix.width !== W || vrMix.height !== H){ vrMix.width = W; vrMix.height = H; vrR.tex.dispose(); }
   const x = vrX;
   x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
