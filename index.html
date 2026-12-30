@@ -969,6 +969,123 @@ function handle(dt){
   return hands.map(h => h[8]);   // fingertips, for the pop game
 }
 
+/* ---------- VISION AI VOICE ---------- */
+
+const voiceBox = document.createElement('div');
+
+voiceBox.style.cssText = `
+position:fixed;
+bottom:18px;
+right:12px;
+z-index:9999;
+display:flex;
+gap:6px;
+padding:8px;
+background:#171329;
+border:1px solid #a66bff;
+border-radius:14px;
+`;
+
+voiceBox.innerHTML = `
+<select id="aiLang" style="max-width:105px;padding:8px">
+<option value="en-US">English</option>
+<option value="ur-PK">Urdu</option>
+<option value="hi-IN">Hindi</option>
+<option value="ar-SA">Arabic</option>
+<option value="es-ES">Spanish</option>
+<option value="fr-FR">French</option>
+<option value="de-DE">German</option>
+<option value="zh-CN">Chinese</option>
+</select>
+<button id="aiSpeak">🎙️ Talk to AI</button>
+`;
+
+document.body.appendChild(voiceBox);
+
+function aiReply(message) {
+  if (!('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const speech = new SpeechSynthesisUtterance(message);
+  speech.lang = document.getElementById('aiLang').value;
+  speechSynthesis.speak(speech);
+}
+
+function aiCommand(text) {
+  const t = text.toLowerCase();
+
+  const names = [
+    ['planet', 0],
+    ['rocket', 1],
+    ['knot', 2],
+    ['crystal', 3],
+    ['donut', 4]
+  ];
+
+  if (/remove|delete|hatao|nikalo|mitao/.test(t)) {
+    const obj = objects.pop();
+    if (obj) {
+      glScene.remove(obj);
+      aiReply('Object removed');
+    } else {
+      aiReply('There is no object to remove');
+    }
+    return;
+  }
+
+  const found = names.find(([name]) => t.includes(name));
+
+  if (found) {
+    const obj = addObject(found[1]);
+    obj.position.copy(fwd()).multiplyScalar(850);
+    obj.scale.setScalar(0.7);
+    aiReply(found[0] + ' added successfully');
+    return;
+  }
+
+  if (/clear|sab hatao/.test(t)) {
+    objects.forEach(o => glScene.remove(o));
+    objects.length = 0;
+    aiReply('All objects removed');
+    return;
+  }
+
+  aiReply('Please try another command');
+}
+
+document.getElementById('aiSpeak').onclick = () => {
+  const SR = window.SpeechRecognition ||
+             window.webkitSpeechRecognition;
+
+  if (!SR) {
+    alert('Speech recognition is not supported in this browser');
+    return;
+  }
+
+  const recognition = new SR();
+  recognition.lang = document.getElementById('aiLang').value;
+  recognition.continuous = false;
+  recognition.interimResults = false;
+
+  recognition.onstart = () => {
+    document.getElementById('aiSpeak').textContent = 'Listening...';
+  };
+
+  recognition.onresult = (event) => {
+    const text = event.results[0][0].transcript;
+    aiCommand(text);
+  };
+
+  recognition.onerror = () => {
+    aiReply('Sorry, I could not hear you');
+  };
+
+  recognition.onend = () => {
+    document.getElementById('aiSpeak').textContent = '🎙️ Talk to AI';
+  };
+
+  recognition.start();
+};
+
 /* ---------- remember layout (saved on this phone) ---------- */
 const LKEY = 'skv-layout-v1';
 let keepDraw = false; try { keepDraw = localStorage.getItem('skv-keepdraw') === '1'; } catch {}
